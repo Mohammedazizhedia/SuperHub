@@ -2,6 +2,10 @@
 package com.bfbai.superhub.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
