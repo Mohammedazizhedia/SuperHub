@@ -1,4 +1,4 @@
-// Built with BFB.AI
+// Built with BFB.AI — Built For Benefits, by AI
 package com.bfbai.superhub.utils
 
 import android.content.Context
@@ -50,6 +50,9 @@ object HistoryRepository {
     // لتجاهل صدى النسخ اللي بنعمله إحنا (مثلاً نسخ من السجل)
     @Volatile
     var ignoreClipUntil: Long = 0L
+
+    // عناصر وصلت من جهاز تاني (ما بتتبعتش تاني)
+    private val remoteKeys: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
 
     // آخر 64 نص و64 صورة المستخدم مسحهم: الالتقاط السلبي بيتجاهلهم
     private val dismissedTexts = ArrayDeque<String>()
@@ -177,8 +180,10 @@ object HistoryRepository {
     private fun same(a: ShelfItem, b: ShelfItem): Boolean =
         a.text == b.text && a.timestamp == b.timestamp
 
-    private fun keyOf(i: ShelfItem): String =
+    fun keyOf(i: ShelfItem): String =
         i.timestamp.toString() + "|" + (i.imagePath ?: i.text.hashCode().toString())
+
+    fun isRemote(i: ShelfItem): Boolean = remoteKeys.contains(keyOf(i))
 
     private fun sameApp(a: ShelfItem, b: ShelfItem): Boolean {
         val pa = a.sourcePkg
@@ -243,7 +248,7 @@ object HistoryRepository {
         return listOf(joined) + rest
     }
 
-    fun add(text: String, source: String, pkg: String? = null) {
+    fun add(text: String, source: String, pkg: String? = null, remote: Boolean = false) {
         val t = text.trim()
         if (t.isEmpty() || isGarbage(t)) return
         _items.update { list ->
@@ -256,11 +261,12 @@ object HistoryRepository {
                 isPinned = old?.isPinned ?: false,
                 sourcePkg = pkg
             )
+            if (remote) remoteKeys.add(keyOf(item))
             normalize(placeNew(rest, item))
         }
     }
 
-    fun addImage(path: String, source: String, pkg: String? = null) {
+    fun addImage(path: String, source: String, pkg: String? = null, remote: Boolean = false) {
         scope.launch {
             val h = ImageStore.hashOf(path)
             val existing = if (h != null) {
@@ -278,6 +284,7 @@ object HistoryRepository {
                         groupName = null,
                         pastedAt = 0L
                     )
+                    if (remote) remoteKeys.add(keyOf(bumped))
                     normalize(placeNew(rest, bumped))
                 }
             } else {
@@ -290,6 +297,7 @@ object HistoryRepository {
                         imageHash = h,
                         sourcePkg = pkg
                     )
+                    if (remote) remoteKeys.add(keyOf(item))
                     normalize(placeNew(list, item))
                 }
             }
