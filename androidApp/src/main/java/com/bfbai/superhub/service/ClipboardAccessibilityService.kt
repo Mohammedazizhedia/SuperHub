@@ -4,13 +4,12 @@ package com.bfbai.superhub.service
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.os.PowerManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
@@ -18,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -25,6 +25,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import com.bfbai.superhub.sync.SyncManager
 import com.bfbai.superhub.utils.DiagLog
 import com.bfbai.superhub.utils.HistoryRepository
 import com.bfbai.superhub.utils.ImageStore
@@ -83,6 +84,20 @@ class ClipboardAccessibilityService : AccessibilityService() {
     private var selectionPkg: String? = null
     private var selectionAt: Long = 0L
 
+    // قفل الشاشة والفحص الدوري للحافظة
+    private var lockReceiver: BroadcastReceiver? = null
+    private var pollNullCount = 0
+
+    private val pollRunnable: Runnable = object : Runnable {
+        override fun run() {
+            try {
+                pollClipboard()
+            } catch (e: Exception) {
+            }
+            handler.postDelayed(this, 1500)
+        }
+    }
+
     private val copyTokens = setOf("copy", "نسخ", "انسخ")
     private val copyIdRe = Regex("(^|[_.:/\\-])copy([_.:/\\-]|\$)", RegexOption.IGNORE_CASE)
     private val splitRe = Regex("[^\\p{L}\\p{N}]+")
@@ -116,6 +131,58 @@ class ClipboardAccessibilityService : AccessibilityService() {
     private fun dbg(msg: String) {
         DiagLog.d("svc", msg)
         if (ShelfStyle.debug) Toast.makeText(this, "HubSync: $msg", Toast.LENGTH_SHORT).show()
+    }
+
+    // ---------- قفل الشاشة ----------
+
+    private fun isLockedNow(): Boolean =
+        try {
+            (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        } catch (e: Exception) {
+            false
+        }
+
+    private fun registerLockReceiver() {
+        if (lockReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) {
+                when (i?.action) {
+                    Intent.ACTION_SCREEN_OFF -> shelf?.setLocked(true)
+                    Intent.ACTION_USER_PRESENT -> shelf?.setLocked(false)
+                    Intent.ACTION_SCREEN_ON -> shelf?.setLocked(isLockedNow())
+                }
+            }
+        }
+        val f = IntentFilter()
+        f.addAction(Intent.ACTION_SCREEN_OFF)
+        f.addAction(Intent.ACTION_SCREEN_ON)
+        f.addAction(Intent.ACTION_USER_PRESENT)
+        registerReceiver(r, f)
+        lockReceiver = r
+    }
+
+    // ---------- فحص دوري للحافظة (بيصطاد النسخ اللي النظام ما بلّغناش بيها) ----------
+
+    private fun pollClipboard() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isInteractive || isLockedNow()) return
+        if (!ShelfBehavior.autoCapture || captureBusy) return
+        val ignoring = System.currentTimeMillis() < maxOf(ignoreClipUntil, HistoryRepository.ignoreClipUntil)
+        val snap = readClipSnap()
+        if (snap == null) {
+            pollNullCount++
+            if (pollNullCount == 4) DiagLog.d("poll", "clipboard not readable without focus")
+            return
+        }
+        pollNullCount = 0
+        if (snap.ts <= 0L || snap.ts == lastClipTs) return
+        // نسخة إحنا اللي عملناها (لصق من الرف أو مزامنة): نعتبرها اتعالجت من غير ما نسجلها
+        if (ignoring) {
+            lastClipTs = snap.ts
+            return
+        }
+        DiagLog.d("poll", "new clip ts=${snap.ts}")
+        processSnap(snap, CaptureReq(false, false, false, 0), lastClipTs, lastCaptured, 0, true)
     }
 
     // ---------- تمييز التطبيقات ----------
@@ -203,6 +270,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
         ThemeEngine.init(this)
         PrivacyPolicy.init(this)
         HistoryRepository.init(this)
+        SyncManager.start(this)
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         evalForeground(System.currentTimeMillis())
 
@@ -223,6 +291,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
             }
             shelf = s
             s.show()
+            s.setLocked(isLockedNow())
         }
 
         clipListener?.let { clipboardManager.removePrimaryClipChangedListener(it) }
@@ -247,6 +316,11 @@ class ClipboardAccessibilityService : AccessibilityService() {
         }
         clipListener = l
         clipboardManager.addPrimaryClipChangedListener(l)
+
+        registerLockReceiver()
+        readClipSnap()?.let { if (it.ts > 0L) lastClipTs = it.ts }
+        handler.removeCallbacks(pollRunnable)
+        handler.postDelayed(pollRunnable, 1500)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -304,6 +378,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
         direct: Boolean
     ): Res {
         if (s.skipped) {
+            if (s.ts > 0L) lastClipTs = s.ts
             dbg(tr("اتجاهلته (حساس أو مش نص ولا صورة)", "Ignored (sensitive or not text/image)"))
             return Res.DONE
         }
@@ -571,7 +646,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
             ).show()
             return false
         }
-        ignoreClipUntil = System.currentTimeMillis() + 1000
+        ignoreClipUntil = System.currentTimeMillis() + 2500
         // الحافظة هتبقى فيها النص ده، فنعتبره "اتلقط" وما نحركهوش من مكانه
         lastCaptured = text
         lastInsertedText = text
@@ -597,6 +672,12 @@ class ClipboardAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instance = null
         handler.removeCallbacksAndMessages(null)
+        try {
+            lockReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        lockReceiver = null
+        SyncManager.stop()
         clipListener?.let { clipboardManager.removePrimaryClipChangedListener(it) }
         clipListener = null
         shelf?.destroy()
