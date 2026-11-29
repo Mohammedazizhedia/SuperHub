@@ -1,0 +1,260 @@
+<!doctype html>
+<!-- Built with BFB.AI — Built For Benefits, by AI -->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https:; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HubSync Web</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--card2:#eef1f8;--text:#0b1b3a;--sub:#5a6a88;--acc:#7c3aed;--onacc:#fff;--line:#d9dfee;--danger:#d93036}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1b3a;--card:#13264d;--card2:#0f2040;--text:#fff;--sub:#9fb3d1;--acc:#4de1e1;--onacc:#0a1730;--line:#2a4070;--danger:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Cairo,"IBM Plex Sans Arabic",Inter,"Segoe UI",Tahoma,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font-size:22px;margin:0}h1 span{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px}
+textarea{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;font:13px ui-monospace,Consolas,monospace;resize:vertical}
+button{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:8px 14px;font:inherit;cursor:pointer}
+button.primary{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:700}
+button.danger{color:var(--danger)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.status{font-size:12px;color:var(--sub);margin-top:8px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:8px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.meta{font-size:11px;color:var(--sub);margin-bottom:6px}
+.item pre{margin:0;white-space:pre-wrap;word-break:break-word;font:14px/1.6 inherit}
+.item img{max-width:100%;max-height:340px;border-radius:12px;display:block}
+footer{text-align:center;font-size:11px;color:var(--sub);margin:18px 0}
+.empty{text-align:center;color:var(--sub);padding:30px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>HubSync <span>Web</span></h1><button id="lang">EN</button></header>
+
+  <section class="card" id="conn">
+    <label id="lCode"></label>
+    <textarea id="code" rows="3" placeholder="HUBSYNC1:..." spellcheck="false" autocomplete="off"></textarea>
+    <label class="chk"><input type="checkbox" id="remember"><span id="lRem"></span></label>
+    <div class="row">
+      <button class="primary" id="bConn"></button>
+      <button id="bDisc" hidden></button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section class="card" id="sendBox" hidden>
+    <textarea id="msg" rows="3"></textarea>
+    <div class="row">
+      <button class="primary" id="bSend"></button>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif">
+    </div>
+  </section>
+
+  <section id="list"></section>
+  <footer>Built with BFB.AI — Built For Benefits, by AI</footer>
+</div>
+
+<script>
+"use strict";
+const T = {
+  ar: {code:"كود الربط (من تطبيق HubSync ← الإعدادات ← المزامنة)", rem:"تذكّر على هذا المتصفح (بيتخزّن بدون تشفير، استخدمه على جهازك بس)", conn:"اتصال", disc:"فصل",
+       ok:"متصل", ing:"جاري الاتصال…", err:"خطأ اتصال، بحاول تاني", bad:"الكود مش صالح", send:"إرسال", ph:"اكتب نص لتبعته للأجهزة…",
+       copy:"نسخ", copied:"اتنسخ", hide:"إخفاء", dl:"تنزيل", empty:"مفيش حاجة لسه. انسخ نص على أي جهاز مربوط.", me:"أنا (الويب)", big:"الصورة أكبر من 4MB", https:"عنوان السيرفر لازم يبدأ بـ https://", img:"صورة"},
+  en: {code:"Pairing code (HubSync app → Settings → Sync)", rem:"Remember on this browser (stored unencrypted, use on your own device only)", conn:"Connect", disc:"Disconnect",
+       ok:"Connected", ing:"Connecting…", err:"Connection error, retrying", bad:"Invalid code", send:"Send", ph:"Type text to send to your devices…",
+       copy:"Copy", copied:"Copied", hide:"Hide", dl:"Download", empty:"Nothing yet. Copy text on any paired device.", me:"Me (Web)", big:"Image is larger than 4MB", https:"Server address must start with https://", img:"Image"}
+};
+let lang = "ar";
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const AAD = enc.encode("hubsync1");
+
+function b64uToBytes(s){ s=s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="="; return Uint8Array.from(atob(s), c=>c.charCodeAt(0)); }
+function b64ToBytes(s){ return Uint8Array.from(atob(s), c=>c.charCodeAt(0)); }
+function bytesToB64(u8){ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
+const hex = u8 => Array.from(u8, b=>b.toString(16).padStart(2,"0")).join("");
+
+let aesKey=null, topic="", base="", connected=false, ctrl=null, cursor="";
+const deviceId = hex(crypto.getRandomValues(new Uint8Array(4)));
+const seen = new Set();
+const items = [];
+
+function setText(){
+  const t=T[lang];
+  document.documentElement.lang=lang; document.documentElement.dir = lang==="ar"?"rtl":"ltr";
+  $("lang").textContent = lang==="ar"?"EN":"ع";
+  $("lCode").textContent=t.code; $("lRem").textContent=t.rem; $("bConn").textContent=t.conn; $("bDisc").textContent=t.disc;
+  $("bSend").textContent=t.send; $("msg").placeholder=t.ph; render();
+}
+function setStatus(k){ $("status").textContent = T[lang][k] || k; }
+
+async function derive(secret){
+  const km = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  const salt = enc.encode("hubsync-v1");
+  const keyBits = await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:enc.encode("key")}, km, 256);
+  const roomBits = await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:enc.encode("room")}, km, 256);
+  aesKey = await crypto.subtle.importKey("raw", keyBits, "AES-GCM", false, ["encrypt","decrypt"]);
+  topic = "hs-" + hex(new Uint8Array(roomBits).slice(0,16));
+}
+
+function parseCode(code){
+  try{
+    const c = code.trim().replace(/\s+/g,"");
+    if(!c.startsWith("HUBSYNC1:")) return null;
+    const o = JSON.parse(dec.decode(b64uToBytes(c.slice(9))));
+    const secret = b64uToBytes(o.s);
+    if(secret.length!==32) return null;
+    let r = (o.r || "https://ntfy.sh").replace(/\/+$/,"");
+    if(!r.startsWith("https://")) return {err:"https"};
+    return {secret, relay:r};
+  }catch(e){ return null; }
+}
+
+async function decryptLine(line){
+  try{
+    const all = b64ToBytes(line.trim());
+    if(all.length<29) return null;
+    const plain = new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:all.slice(0,12),additionalData:AAD}, aesKey, all.slice(12)));
+    const hl = new DataView(plain.buffer).getUint32(0);
+    if(hl<=0||hl>4096||4+hl>plain.length) return null;
+    return {h: JSON.parse(dec.decode(plain.slice(4,4+hl))), body: plain.slice(4+hl)};
+  }catch(e){ return null; }
+}
+
+async function encryptMsg(header, body){
+  const h = enc.encode(JSON.stringify(header));
+  const plain = new Uint8Array(4+h.length+body.length);
+  new DataView(plain.buffer).setUint32(0,h.length);
+  plain.set(h,4); plain.set(body,4+h.length);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:AAD}, aesKey, plain));
+  const out = new Uint8Array(12+ct.length); out.set(iv); out.set(ct,12);
+  return bytesToB64(out);
+}
+
+const MIME = {jpg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif"};
+
+async function onMessage(line){
+  const m = await decryptLine(line);
+  if(!m) return;
+  const h = m.h;
+  if(!h.i || h.d===deviceId || seen.has(h.i)) return;
+  if(Math.abs(Date.now()-(h.t||0)) > 24*3600*1000) return;
+  seen.add(h.i);
+  if(h.k==="txt"){
+    items.unshift({k:"txt", n:h.n||"?", t:h.t, text:dec.decode(m.body)});
+  }else if(h.k==="img" && MIME[h.e]){
+    const url = URL.createObjectURL(new Blob([m.body],{type:MIME[h.e]}));
+    items.unshift({k:"img", n:h.n||"?", t:h.t, url, ext:h.e, blob:new Blob([m.body],{type:MIME[h.e]})});
+  }
+  render();
+}
+
+async function onEvent(line){
+  let o; try{ o=JSON.parse(line); }catch(e){ return; }
+  if(o.event!=="message") return;
+  let body = o.message||"";
+  if(o.attachment){
+    const u = o.attachment.url||"";
+    if(!u.startsWith(base+"/") || (o.attachment.size||0) > 12000000) return;
+    const r = await fetch(u); if(!r.ok) return; body = await r.text();
+  }
+  if(o.id) cursor=o.id;
+  await onMessage(body);
+}
+
+async function run(){
+  while(connected){
+    try{
+      ctrl = new AbortController();
+      const since = cursor || Math.floor(Date.now()/1000);
+      const res = await fetch(base+"/"+topic+"/json?since="+since,{signal:ctrl.signal});
+      if(!res.ok) throw new Error(res.status);
+      setStatus("ok");
+      const reader = res.body.getReader(); let buf="";
+      for(;;){
+        const {done,value} = await reader.read(); if(done) break;
+        buf += dec.decode(value,{stream:true});
+        let i; while((i=buf.indexOf("\n"))>=0){ const l=buf.slice(0,i).trim(); buf=buf.slice(i+1); if(l) await onEvent(l); }
+      }
+    }catch(e){ if(!connected) return; setStatus("err"); }
+    await new Promise(r=>setTimeout(r,3000));
+  }
+}
+
+async function connect(){
+  const p = parseCode($("code").value);
+  if(!p){ setStatus("bad"); return; }
+  if(p.err){ setStatus("https"); return; }
+  setStatus("ing");
+  await derive(p.secret);
+  base = p.relay; connected = true; cursor = "";
+  if($("remember").checked) localStorage.setItem("hubsync_code",$("code").value.trim()); else localStorage.removeItem("hubsync_code");
+  $("bConn").hidden=true; $("bDisc").hidden=false; $("sendBox").hidden=false;
+  run();
+}
+function disconnect(){
+  connected=false; if(ctrl) ctrl.abort();
+  aesKey=null; $("code").value=""; localStorage.removeItem("hubsync_code");
+  $("bConn").hidden=false; $("bDisc").hidden=true; $("sendBox").hidden=true; $("status").textContent="";
+}
+
+async function publish(header, body){
+  const line = await encryptMsg(header, body);
+  const big = line.length>3900;
+  const r = await fetch(base+"/"+topic,{method:big?"PUT":"POST",headers:big?{"Filename":"p.txt"}:{},body:line});
+  return r.ok;
+}
+function mkHeader(k,ext){ const t=Date.now(); const id=deviceId+":"+t; seen.add(id); return {i:id,d:deviceId,n:"Web",t,k,s:"Web",...(ext?{e:ext}:{})}; }
+
+async function sendText(){
+  const v=$("msg").value; if(!v.trim()) return;
+  if(await publish(mkHeader("txt"), enc.encode(v))){ items.unshift({k:"txt",n:T[lang].me,t:Date.now(),text:v}); $("msg").value=""; render(); } else setStatus("err");
+}
+async function sendImage(file){
+  if(!file) return;
+  if(file.size>4*1024*1024){ alert(T[lang].big); return; }
+  const ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}[file.type];
+  if(!ext) return;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if(await publish(mkHeader("img",ext), buf)){ items.unshift({k:"img",n:T[lang].me,t:Date.now(),url:URL.createObjectURL(file),ext,blob:file}); render(); } else setStatus("err");
+}
+
+function btn(label, fn, cls){ const b=document.createElement("button"); b.textContent=label; if(cls) b.className=cls; b.onclick=fn; return b; }
+function render(){
+  const list=$("list"); list.textContent="";
+  const t=T[lang];
+  if(!items.length){ const e=document.createElement("div"); e.className="empty"; e.textContent=t.empty; list.appendChild(e); return; }
+  items.forEach((it,idx)=>{
+    const d=document.createElement("div"); d.className="item";
+    const m=document.createElement("div"); m.className="meta";
+    m.textContent = it.n+" • "+new Date(it.t).toLocaleTimeString(lang==="ar"?"ar-EG":"en-US");
+    d.appendChild(m);
+    const row=document.createElement("div"); row.className="row";
+    if(it.k==="txt"){
+      const p=document.createElement("pre"); p.textContent=it.text; d.appendChild(p);
+      row.appendChild(btn(t.copy, async e=>{ try{ await navigator.clipboard.writeText(it.text); e.target.textContent=t.copied; }catch(x){} }));
+    }else{
+      const im=document.createElement("img"); im.src=it.url; im.alt=t.img; d.appendChild(im);
+      const a=document.createElement("a"); a.href=it.url; a.download="hubsync."+it.ext;
+      row.appendChild(btn(t.dl, ()=>a.click()));
+      row.appendChild(btn(t.copy, async e=>{ try{ await navigator.clipboard.write([new ClipboardItem({[it.blob.type]:it.blob})]); e.target.textContent=t.copied; }catch(x){} }));
+    }
+    row.appendChild(btn(t.hide, ()=>{ items.splice(idx,1); render(); }, "danger"));
+    d.appendChild(row); list.appendChild(d);
+  });
+}
+
+$("bConn").onclick=connect; $("bDisc").onclick=disconnect; $("bSend").onclick=sendText;
+$("file").onchange=e=>{ sendImage(e.target.files[0]); e.target.value=""; };
+$("lang").onclick=()=>{ lang = lang==="ar"?"en":"ar"; setText(); };
+document.addEventListener("paste", e=>{ if(!connected) return; const f=[...(e.clipboardData?.files||[])].find(x=>x.type.startsWith("image/")); if(f) sendImage(f); });
+const saved = localStorage.getItem("hubsync_code"); if(saved){ $("code").value=saved; $("remember").checked=true; }
+setText();
+</script>
+</body>
+</html>
