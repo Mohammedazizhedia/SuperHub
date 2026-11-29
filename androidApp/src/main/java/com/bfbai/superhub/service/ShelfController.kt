@@ -1,4 +1,4 @@
-// Built with BFB.AI
+// Built with BFB.AI — Built For Benefits, by AI
 package com.bfbai.superhub.service
 
 import android.animation.Animator
@@ -417,6 +417,7 @@ class ShelfController(
     private var userHidden: Boolean = false
     private var dropActive: Boolean = false
     private var undoShown: Boolean = false
+    private var locked: Boolean = false
 
     private var posX: Int = 0
     private var posY: Int = 0
@@ -696,7 +697,7 @@ class ShelfController(
 
             override fun onTouch(v: View?, event: MotionEvent?): Boolean {
                 if (event == null) return false
-                if (userHidden) return false
+                if (userHidden || locked) return false
 
                 if (event.action == MotionEvent.ACTION_OUTSIDE) {
                     if (SystemClock.uptimeMillis() < ignoreOutsideUntil) return true
@@ -1095,7 +1096,8 @@ class ShelfController(
         sp.topMargin = if (open) headerPx + (if (selectMode) selectBarPx else 0) else 0
         scroll.layoutParams = sp
 
-        root.visibility = View.VISIBLE
+        // الشاشة متقفلة: الرف مخفي تماماً
+        root.visibility = if (locked) View.GONE else View.VISIBLE
         root.alpha = if (userHidden && mode == Mode.BAR) 0f else 1f
         updateTitle()
     }
@@ -1333,6 +1335,7 @@ class ShelfController(
     private fun handleDrag(e: DragEvent): Boolean {
         when (e.action) {
             DragEvent.ACTION_DRAG_STARTED -> {
+                if (locked) return false
                 if (e.localState == INTERNAL_DRAG) return false
                 if (!isAcceptable(e.clipDescription)) {
                     dbgToast(tr("سحب مش نص ولا صورة", "Drag is not text or image"))
@@ -1431,6 +1434,19 @@ class ShelfController(
 
     // ---------- التحكم من برّه ----------
 
+    // الشاشة اتقفلت: الرف يختفي تماماً لحد ما الجهاز يتفتح
+    fun setLocked(v: Boolean) {
+        if (locked == v) return
+        locked = v
+        if (v) {
+            hideCustomMenu()
+            hideDiag()
+            setMode(Mode.BAR)
+        }
+        applyVisual()
+        flushLayout()
+    }
+
     fun show() {
         if (!added) {
             applyGeometry()
@@ -1471,13 +1487,13 @@ class ShelfController(
     }
 
     fun popOpen() {
-        if (!added) return
+        if (!added || locked) return
         if (userHidden) show()
         setMode(Mode.OPEN)
     }
 
     fun notifyNew(reason: String = "new") {
-        if (!added || userHidden || selectMode) return
+        if (!added || userHidden || selectMode || locked) return
         when (ShelfBehavior.openOnCopy) {
             ShelfBehavior.OPEN_FULL -> {
                 dbgToast(tr("الرف اتفتح: $reason", "Shelf opened: $reason"))
@@ -2003,6 +2019,19 @@ class ShelfController(
             resetAutoClose()
             onClick()
         }
+        return tv
+    }
+
+    // زرار بعرض متساوي (لأزرار المجموعة): نص سطر واحد ومتوسّط
+    private fun pillW(label: String, color: Int, primary: Boolean, onClick: () -> Unit): TextView {
+        val tv = pill(label, color, primary, true, onClick)
+        tv.maxLines = 1
+        tv.gravity = Gravity.CENTER
+        tv.textSize = 11f
+        tv.setPadding(px(4), px(7), px(4), px(7))
+        val p = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        p.marginEnd = px(6)
+        tv.layoutParams = p
         return tv
     }
 
@@ -2634,11 +2663,11 @@ class ShelfController(
         ap.topMargin = px(6)
         ap.bottomMargin = px(8)
         act.layoutParams = ap
-        act.addView(pill(tr("لصق التالي", "Paste next"), color, true, true) { pasteNext(members) })
-        act.addView(pill(tr("تسمية", "Rename"), color, false, true) {
+        act.addView(pillW(tr("لصق التالي", "Paste"), color, true) { pasteNext(members) })
+        act.addView(pillW(tr("تسمية", "Rename"), color, false) {
             openNameDialog(GroupNameActivity.MODE_RENAME, id, explicit)
         })
-        act.addView(pill(tr("فك", "Ungroup"), color, false, true) { HistoryRepository.ungroup(id) })
+        act.addView(pillW(tr("فك", "Ungroup"), color, false) { HistoryRepository.ungroup(id) })
         box.addView(act)
 
         if (!collapsed) {
