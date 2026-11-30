@@ -1,0 +1,191 @@
+
+name: HubSync Full Project Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hubsync-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Inspect and Build HubSync
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create audit directory
+        run: mkdir -p audit-report
+
+      - name: Project inventory
+        shell: bash
+        run: |
+          {
+            echo "# HubSync Project Audit"
+            echo
+            echo "Commit: $GITHUB_SHA"
+            echo "Branch: $GITHUB_REF_NAME"
+            echo "Date: $(date -u)"
+            echo
+            echo "## Project files"
+            find . -type f \
+              -not -path './.git/*' \
+              -not -path './.gradle/*' \
+              -not -path './build/*' \
+              | sort
+          } > audit-report/project-inventory.md
+
+      - name: Analyze source structure
+        shell: bash
+        run: |
+          {
+            echo "# Source Structure"
+            echo
+            echo "## Kotlin files"
+            find . -type f -name '*.kt' | sort
+            echo
+            echo "## Kotlin declarations"
+            grep -RInE \
+              '^[[:space:]]*(class|object|interface|enum class|data class|sealed class|fun|suspend fun)[[:space:]]' \
+              --include='*.kt' . || true
+            echo
+            echo "## Android manifests"
+            find . -name AndroidManifest.xml -print
+            echo
+            echo "## Gradle files"
+            find . \( -name '*.gradle' -o -name '*.gradle.kts' \) -print
+          } > audit-report/source-structure.md
+
+      - name: Inspect important features
+        shell: bash
+        run: |
+          {
+            echo "# Feature Inspection"
+            echo
+            for term in \
+              Clipboard Accessibility \
+              InstaPay instapay \
+              TRIGGER_WINDOW polling captureDelay \
+              HistoryRepository HistoryManager \
+              ShelfController \
+              QR ZXing pairing \
+              AES GCM Keystore \
+              BiometricPrompt \
+              FileProvider Typeface \
+              SharedPreferences \
+              SyncUi Diagnostics
+            do
+              echo "## $term"
+              grep -RIn --include='*.kt' --include='*.xml' \
+                --include='*.gradle' --include='*.kts' \
+                "$term" . \
+                --exclude-dir=.git \
+                --exclude-dir=build \
+                --exclude-dir=.gradle || true
+              echo
+            done
+          } > audit-report/feature-inspection.md
+
+      - name: Inspect app configuration
+        shell: bash
+        run: |
+          {
+            echo "# Configuration"
+            echo
+            echo "## Android manifests"
+            find . -name AndroidManifest.xml -print -exec cat {} \;
+            echo
+            echo "## Gradle configuration"
+            find . \( -name '*.gradle' -o -name '*.gradle.kts' \) \
+              -not -path '*/build/*' \
+              -print -exec cat {} \;
+            echo
+            echo "## Gradle properties"
+            find . -name gradle.properties -not -path '*/build/*' \
+              -print -exec cat {} \;
+          } > audit-report/configuration.md
+
+      - name: Check naming references
+        shell: bash
+        run: |
+          {
+            echo "# Old and New Branding References"
+            echo
+            grep -RInE 'SuperHub|superhub|SUPERHUB|HubSync|hubsync' . \
+              --exclude-dir=.git \
+              --exclude-dir=build \
+              --exclude-dir=.gradle \
+              --exclude='*.lock' || true
+          } > audit-report/branding.md
+
+      - name: Run Gradle build
+        id: build
+        shell: bash
+        continue-on-error: true
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace \
+            2>&1 | tee audit-report/build.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Run unit tests
+        id: tests
+        shell: bash
+        continue-on-error: true
+        run: |
+          ./gradlew test --stacktrace \
+            2>&1 | tee audit-report/tests.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Record results
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "# Build and Test Results"
+            echo
+            echo "Build result: ${{ steps.build.outcome }}"
+            echo "Tests result: ${{ steps.tests.outcome }}"
+            echo
+            echo "## Available reports"
+            find . -type f \( \
+              -name '*.xml' -o \
+              -name '*.html' -o \
+              -name '*.apk' \
+            \) \
+              -not -path './.git/*' \
+              -not -path '*/.gradle/*' \
+              | sort || true
+          } > audit-report/results.md
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HubSync-Audit-Report
+          path: |
+            audit-report/
+            **/build/reports/tests/
+            **/build/outputs/apk/debug/
+          if-no-files-found: warn
+          retention-days: 14
