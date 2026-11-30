@@ -3,7 +3,7 @@ package com.bfbai.superhub
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.bfbai.superhub.sync.SyncManager
+import com.bfbai.superhub.utils.HistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -18,22 +18,25 @@ class MainViewModel : ViewModel() {
     val history: StateFlow<List<SyncItem>> = _history
 
     init {
-        // ربط القائمة الجديدة (clipboardHistory) بالسجل
         viewModelScope.launch {
-            SyncManager.clipboardHistory.collect { items ->
-                val syncItems = items.map { 
-                    SyncItem(
-                        id = it.timestamp.toString(),
-                        text = it.text,
-                        time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(it.timestamp))
-                    )
-                }
-                _history.value = syncItems
+            HistoryRepository.items.collect { items ->
+                _history.value = items
+                    .asSequence()
+                    .filter { it.imagePath == null && it.text.isNotBlank() }
+                    .map { item ->
+                        SyncItem(
+                            id = item.timestamp.toString(),
+                            text = item.text,
+                            time = SimpleDateFormat("hh:mm a", Locale.getDefault())
+                                .format(Date(item.timestamp))
+                        )
+                    }
+                    .toList()
             }
         }
     }
 
     fun addSyncItem(text: String) {
-        SyncManager.addToHistory(text)
+        HistoryRepository.add(text, "SuperHub")
     }
 }
