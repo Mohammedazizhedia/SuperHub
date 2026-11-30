@@ -1,4 +1,4 @@
-// Built with BFB.AI
+// Built with BFB.AI — Built For Benefits, by AI
 package com.bfbai.superhub.ui
 
 import android.app.ActivityManager
@@ -251,10 +251,6 @@ private fun ShelfPreview() {
             }
             PreviewCard(t("كود تحقق", "OTP"), Color(0xFFFFB020), "482913", true)
             PreviewCard(t("رابط", "Link"), Color(0xFF4DA3FF), "nile-store.com/orders/48213")
-            PreviewCard(
-                t("نص", "Text"), Color(ShelfStyle.neutralColor),
-                t("العنوان: شارع النيل ١٢، المنيا", "Address: 12 Nile St, Minya")
-            )
         }
     }
 }
@@ -659,13 +655,6 @@ private fun MainSettings(onBack: () -> Unit, openApps: () -> Unit) {
     var pmode by remember { mutableStateOf(PrivacyPolicy.mode()) }
     var wipe by remember { mutableStateOf(PrivacyPolicy.autoWipeDays()) }
     var priv by remember { mutableStateOf(PrivacyPolicy.isPrivateMode()) }
-    val ver = remember {
-        try {
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
-        } catch (e: Exception) {
-            ""
-        }
-    }
 
     if (pickKey.isNotEmpty()) {
         ColorPickerDialog(pickTitle, ShelfSettings.col(pickKey), { c ->
@@ -749,6 +738,12 @@ private fun MainSettings(onBack: () -> Unit, openApps: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding()) {
         Header(t("الإعدادات", "Settings"), onBack)
+
+        // معاينة الرف ثابتة أعلى الشاشة: بتشوف نتيجة التعديل وإنت بتسكرول الإعدادات تحتها
+        Box(Modifier.fillMaxWidth().height(250.dp).padding(horizontal = 16.dp)) {
+            ShelfPreview()
+        }
+
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
 
             // ---- الحالة ----
@@ -790,7 +785,6 @@ private fun MainSettings(onBack: () -> Unit, openApps: () -> Unit) {
                     }
                 }
             }
-            ShelfPreview()
 
             // ---- عام ----
             SectionCard(t("عام", "General"), Icons.Default.Settings, true) {
@@ -1066,7 +1060,12 @@ private fun MainSettings(onBack: () -> Unit, openApps: () -> Unit) {
                 }
             }
 
-                        // ---- نسخ احتياطي ----
+            // ---- المزامنة ----
+            SectionCard(t("المزامنة", "Sync"), Icons.Default.Refresh) {
+                SyncContent()
+            }
+
+            // ---- نسخ احتياطي ----
             SectionCard(t("نسخ احتياطي واستعادة", "Backup & restore"), Icons.Default.Check) {
                 Btn(t("نسخ الإعدادات (JSON) للحافظة", "Copy settings (JSON)")) {
                     HistoryRepository.ignoreClipUntil = System.currentTimeMillis() + 1500
@@ -1130,10 +1129,9 @@ private fun MainSettings(onBack: () -> Unit, openApps: () -> Unit) {
                 )
             }
 
-            // ---- حول وإزالة ----
+            // ---- حول التطبيق وإزالته ----
             SectionCard(t("حول التطبيق", "About"), Icons.Default.Info) {
-                Text("HubSync $ver", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Note(t("الرف الذكي لنسخ ولصق النصوص والصور.", "A smart shelf for copied text and images."))
+                AboutContent()
                 Btn(t("إزالة التطبيق", "Uninstall"), danger = true) { dlg = "uninstall" }
                 Btn(t("مسح كل بيانات التطبيق", "Erase all app data"), danger = true) { dlg = "wipe" }
             }
