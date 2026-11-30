@@ -41,8 +41,14 @@ import com.bfbai.superhub.sync.SyncPrefs
 import com.bfbai.superhub.utils.HistoryRepository
 
 @Composable
-private fun TField(value: String, hint: String, mono: Boolean = false, onChange: (String) -> Unit) {
+private fun TField(
+    value: String,
+    hint: String,
+    mono: Boolean = false,
+    onChange: (String) -> Unit
+) {
     val p = LocalPal.current
+
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -53,7 +59,9 @@ private fun TField(value: String, hint: String, mono: Boolean = false, onChange:
             fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default
         ),
         cursorBrush = SolidColor(p.accent),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
         decorationBox = { inner ->
             Box(
                 Modifier
@@ -63,7 +71,9 @@ private fun TField(value: String, hint: String, mono: Boolean = false, onChange:
                     .border(1.dp, p.stroke, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                if (value.isEmpty()) Text(hint, color = p.sub, fontSize = 13.sp)
+                if (value.isEmpty()) {
+                    Text(hint, color = p.sub, fontSize = 13.sp)
+                }
                 inner()
             }
         }
@@ -80,26 +90,49 @@ private fun Dlg(
     body: @Composable () -> Unit
 ) {
     val p = LocalPal.current
+
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = p.card,
         title = { Text(title, color = p.text) },
         text = { body() },
-        confirmButton = { TextButton(onClick = onOk) { Text(ok, color = if (danger) p.danger else p.accent) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(t("إلغاء", "Cancel"), color = p.sub) } }
+        confirmButton = {
+            TextButton(onClick = onOk) {
+                Text(
+                    ok,
+                    color = if (danger) p.danger else p.accent
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(t("إلغاء", "Cancel"), color = p.sub)
+            }
+        }
     )
 }
 
 // نسخ نص حساس: بيتعلّم كحساس وما بيتسجّلش في الرف
-private fun copySensitive(ctx: Context, label: String, text: String) {
-    HistoryRepository.ignoreClipUntil = System.currentTimeMillis() + 4000
-    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+private fun copySensitive(
+    ctx: Context,
+    label: String,
+    text: String
+) {
+    HistoryRepository.ignoreClipUntil =
+        System.currentTimeMillis() + 4000
+
+    val cm = ctx.getSystemService(
+        Context.CLIPBOARD_SERVICE
+    ) as ClipboardManager
+
     val clip = ClipData.newPlainText(label, text)
+
     if (Build.VERSION.SDK_INT >= 33) {
         val b = PersistableBundle()
         b.putBoolean("android.content.extra.IS_SENSITIVE", true)
         clip.description.extras = b
     }
+
     cm.setPrimaryClip(clip)
 }
 
@@ -108,48 +141,87 @@ private fun copySensitive(ctx: Context, label: String, text: String) {
 fun SyncContent() {
     val ctx = LocalContext.current
     val p = LocalPal.current
+
     SyncPrefs.init(ctx)
+
     val status by SyncManager.status.collectAsState()
+
     var tick by remember { mutableStateOf(0) }
     var dlg by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
-    val paired = remember(tick) { SyncPrefs.paired() }
-    val enabled = remember(tick) { SyncPrefs.enabled }
-    var nameText by remember(tick) { mutableStateOf(SyncPrefs.deviceName) }
-    var urlText by remember(tick) { mutableStateOf(SyncPrefs.relayUrl) }
-    LaunchedEffect(tick) { SyncManager.refresh() }
 
-    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+    val paired = remember(tick) {
+        SyncPrefs.paired()
+    }
+
+    val enabled = remember(tick) {
+        SyncPrefs.enabled
+    }
+
+    var nameText by remember(tick) {
+        mutableStateOf(SyncPrefs.deviceName)
+    }
+
+    var urlText by remember(tick) {
+        mutableStateOf(SyncPrefs.relayUrl)
+    }
+
+    LaunchedEffect(tick) {
+        SyncManager.refresh()
+    }
+
+    fun toast(m: String) {
+        Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+    }
 
     SwitchLine(
         t("تفعيل المزامنة", "Enable sync"),
-        t("النصوص والروابط والصور. أكواد التحقق ما بتتزامنش أبداً.", "Text, links and images. OTP codes are never synced."),
+        t(
+            "النصوص والروابط والصور. أكواد التحقق ما بتتزامنش أبداً.",
+            "Text, links and images. OTP codes are never synced."
+        ),
         enabled
     ) {
         if (it && !SyncPrefs.paired()) {
-            toast(t("اربط جهاز الأول", "Pair a device first"))
+            toast(tr("اربط جهاز الأول", "Pair a device first"))
         } else {
             SyncPrefs.enabled = it
             tick++
             SyncManager.restart()
         }
     }
+
     Text(
         t("الحالة: ", "Status: ") + status,
-        color = p.accent, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp)
+        color = p.accent,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(vertical = 4.dp)
     )
 
-    Text(t("اسم الجهاز", "Device name"), color = p.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    TField(nameText, "Phone / Tablet") { nameText = it; SyncPrefs.deviceName = it.take(24) }
+    Text(
+        t("اسم الجهاز", "Device name"),
+        color = p.sub,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+
+    TField(nameText, "Phone / Tablet") {
+        nameText = it
+        SyncPrefs.deviceName = it.take(24)
+    }
 
     Text(
         t("سيرفر المزامنة عبر النت (ntfy)", "Internet relay server (ntfy)"),
-        color = p.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+        color = p.sub,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = 8.dp)
     )
+
     TField(urlText, DEFAULT_RELAY, mono = true) {
         urlText = it
         SyncPrefs.relayUrl = it.trim()
     }
+
     Btn(t("استخدم الافتراضي (ntfy.sh)", "Use default (ntfy.sh)")) {
         SyncPrefs.relayUrl = DEFAULT_RELAY
         tick++
@@ -157,111 +229,284 @@ fun SyncContent() {
     }
 
     if (!paired) {
-        Btn(t("إنشاء ربط جديد (على الجهاز الأول)", "Create new pairing (first device)"), filled = true) {
+        Btn(
+            t(
+                "إنشاء ربط جديد (على الجهاز الأول)",
+                "Create new pairing (first device)"
+            ),
+            filled = true
+        ) {
             SyncPrefs.newSecret()
             tick++
             dlg = "show"
         }
-        Btn(t("عندي كود ربط (على الجهاز التاني)", "I have a pairing code (second device)")) {
+
+        Btn(
+            t(
+                "عندي كود ربط (على الجهاز التاني)",
+                "I have a pairing code (second device)"
+            )
+        ) {
             input = ""
             dlg = "enter"
         }
     } else {
-        Btn(t("عرض كود الربط", "Show pairing code")) { dlg = "show" }
-        Btn(t("فك الربط", "Unpair"), danger = true) { dlg = "unpair" }
+        Btn(t("عرض كود الربط", "Show pairing code")) {
+            dlg = "show"
+        }
+
+        Btn(t("فك الربط", "Unpair"), danger = true) {
+            dlg = "unpair"
+        }
     }
 
-    SwitchLine(t("نفس الواي فاي (مباشر)", "Same Wi-Fi (direct)"), null, SyncPrefs.lan) {
-        SyncPrefs.lan = it; tick++; SyncManager.restart()
+    SwitchLine(
+        t("نفس الواي فاي (مباشر)", "Same Wi-Fi (direct)"),
+        null,
+        SyncPrefs.lan
+    ) {
+        SyncPrefs.lan = it
+        tick++
+        SyncManager.restart()
     }
-    SwitchLine(t("عبر النت", "Over the internet"), null, SyncPrefs.relay) {
-        SyncPrefs.relay = it; tick++; SyncManager.restart()
+
+    SwitchLine(
+        t("عبر النت", "Over the internet"),
+        null,
+        SyncPrefs.relay
+    ) {
+        SyncPrefs.relay = it
+        tick++
+        SyncManager.restart()
     }
+
     SwitchLine(
         t("مزامنة الصور", "Sync images"),
         t("لحد 4MB للصورة", "Up to 4MB per image"),
         SyncPrefs.images
-    ) { SyncPrefs.images = it; tick++ }
+    ) {
+        SyncPrefs.images = it
+        tick++
+    }
+
     SwitchLine(
         t("حط النص الواصل في الحافظة", "Put received text on the clipboard"),
         t("عشان تلصقه على طول", "so you can paste it right away"),
         SyncPrefs.setClipboard
-    ) { SyncPrefs.setClipboard = it; tick++ }
+    ) {
+        SyncPrefs.setClipboard = it
+        tick++
+    }
 
-    Btn(t("إعادة الاتصال", "Reconnect")) { SyncManager.restart(); toast(t("جاري إعادة الاتصال", "Reconnecting")) }
+    Btn(t("إعادة الاتصال", "Reconnect")) {
+        SyncManager.restart()
+        toast(tr("جاري إعادة الاتصال", "Reconnecting"))
+    }
+
     Btn(t("إرسال رسالة تجريبية", "Send a test message")) {
         if (SyncPrefs.enabled && SyncPrefs.paired()) {
             SyncManager.sendTest()
-            toast(t("اتبعتت. شوفها على الجهاز التاني", "Sent. Check the other device"))
+            toast(
+                tr(
+                    "اتبعتت. شوفها على الجهاز التاني",
+                    "Sent. Check it on the other device"
+                )
+            )
         } else {
-            toast(t("فعّل المزامنة واربط الأول", "Enable sync and pair first"))
+            toast(
+                tr(
+                    "فعّل المزامنة واربط الأول",
+                    "Enable sync and pair first"
+                )
+            )
         }
     }
 
-    Text(t("يدوي (احتياطي)", "Manual (backup)"), color = p.sub, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-    Btn(t("نسخ حزمة آخر 20 نص (مشفرة)", "Copy a pack of the last 20 texts (encrypted)")) {
+    Text(
+        t("يدوي (احتياطي)", "Manual (backup)"),
+        color = p.sub,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = 10.dp)
+    )
+
+    Btn(
+        t(
+            "نسخ حزمة آخر 20 نص (مشفرة)",
+            "Copy a pack of the last 20 texts (encrypted)"
+        )
+    ) {
         if (!SyncPrefs.paired()) {
-            toast(t("اربط الأول", "Pair first"))
+            toast(tr("اربط الأول", "Pair first"))
         } else {
-            copySensitive(ctx, "hubsync-pack", SyncManager.buildPack())
-            toast(t("اتنسخت. الصقها على الجهاز التاني", "Copied. Paste it on the other device"))
+            copySensitive(
+                ctx,
+                "hubsync-pack",
+                SyncManager.buildPack()
+            )
+
+            toast(
+                tr(
+                    "اتنسخت. الصقها على الجهاز التاني",
+                    "Copied. Paste it on the other device"
+                )
+            )
         }
     }
-    Btn(t("استيراد حزمة من الحافظة", "Import a pack from the clipboard")) {
-        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val txt = try { cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() } catch (e: Exception) { null }
-        val n = if (txt.isNullOrBlank() || !SyncPrefs.paired()) -1 else SyncManager.importPack(txt)
-        toast(if (n >= 0) t("اتضاف $n عنصر", "Added $n items") else t("الحزمة مش صالحة (أو مش مربوط)", "Invalid pack (or not paired)"))
+
+    Btn(
+        t(
+            "استيراد حزمة من الحافظة",
+            "Import a pack from the clipboard"
+        )
+    ) {
+        val cm = ctx.getSystemService(
+            Context.CLIPBOARD_SERVICE
+        ) as ClipboardManager
+
+        val txt = try {
+            cm.primaryClip
+                ?.getItemAt(0)
+                ?.coerceToText(ctx)
+                ?.toString()
+        } catch (e: Exception) {
+            null
+        }
+
+        val n = if (
+            txt.isNullOrBlank() || !SyncPrefs.paired()
+        ) {
+            -1
+        } else {
+            SyncManager.importPack(txt)
+        }
+
+        toast(
+            if (n >= 0) {
+                tr("اتضاف $n عنصر", "Added $n items")
+            } else {
+                tr(
+                    "الحزمة مش صالحة (أو مش مربوط)",
+                    "Invalid pack (or not paired)"
+                )
+            }
+        )
     }
+
     Spacer(Modifier.height(4.dp))
+
     Text(
         t(
             "الرسائل مشفّرة من جهاز لجهاز (AES-256)، وخدمة ntfy بتشوف بيانات مشفّرة بس. كود الربط هو المفتاح، فما تشاركوش مع حد.",
             "Messages are end-to-end encrypted (AES-256); ntfy only sees encrypted data. The pairing code is the key, do not share it."
         ),
-        color = p.sub, fontSize = 11.sp
+        color = p.sub,
+        fontSize = 11.sp
     )
 
     if (dlg == "show") {
         val code = SyncPrefs.pairingCode()
-        Dlg(t("كود الربط", "Pairing code"), t("نسخ", "Copy"), false, {
-            copySensitive(ctx, "hubsync-pair", code)
-            toast(t("اتنسخ. الصقه على الجهاز التاني أو صفحة الويب", "Copied. Paste it on the other device or web page"))
-            dlg = ""
-        }, { dlg = "" }) {
+
+        Dlg(
+            t("كود الربط", "Pairing code"),
+            t("نسخ", "Copy"),
+            false,
+            {
+                copySensitive(ctx, "hubsync-pair", code)
+
+                toast(
+                    tr(
+                        "اتنسخ. الصقه على الجهاز التاني أو صفحة الويب",
+                        "Copied. Paste it on the other device or web page"
+                    )
+                )
+
+                dlg = ""
+            },
+            {
+                dlg = ""
+            }
+        ) {
             Text(
                 t(
                     "على الجهاز التاني: إعدادات ← المزامنة ← عندي كود ربط. وعلى الكمبيوتر الصق الكود في صفحة HubSync Web.",
-                    "On the other device: Settings → Sync → I have a pairing code. On a PC, paste it in the HubSync Web page."
+                    "On the other device: Settings → Sync → I have a pairing code. On a PC, paste the code in the HubSync Web page."
                 ),
-                color = p.sub, fontSize = 12.sp
+                color = p.sub,
+                fontSize = 12.sp
             )
+
             Spacer(Modifier.height(8.dp))
-            Text(code, color = p.text, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 8)
+
+            Text(
+                code,
+                color = p.text,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 8
+            )
         }
     }
+
     if (dlg == "enter") {
-        Dlg(t("إدخال كود الربط", "Enter pairing code"), t("ربط", "Pair"), false, {
-            if (SyncPrefs.applyPairingCode(input)) {
-                SyncPrefs.enabled = true
-                tick++
-                SyncManager.restart()
-                toast(t("اتربط وفعّلت المزامنة", "Paired and sync enabled"))
+        Dlg(
+            t("إدخال كود الربط", "Enter pairing code"),
+            t("ربط", "Pair"),
+            false,
+            {
+                if (SyncPrefs.applyPairingCode(input)) {
+                    SyncPrefs.enabled = true
+                    tick++
+                    SyncManager.restart()
+
+                    toast(
+                        tr(
+                            "اتربط وفعّلت المزامنة",
+                            "Paired and sync enabled"
+                        )
+                    )
+
+                    dlg = ""
+                } else {
+                    toast(
+                        tr(
+                            "الكود مش صالح",
+                            "Invalid code"
+                        )
+                    )
+                }
+            },
+            {
                 dlg = ""
-            } else {
-                toast(t("الكود مش صالح", "Invalid code"))
             }
-        }, { dlg = "" }) {
-            TField(input, "HUBSYNC1:...", mono = true) { input = it }
+        ) {
+            TField(input, "HUBSYNC1:...", mono = true) {
+                input = it
+            }
         }
     }
+
     if (dlg == "unpair") {
         Dlg(
-            t("فك الربط؟", "Unpair?"), t("فك", "Unpair"), true,
-            { SyncPrefs.unpair(); tick++; SyncManager.restart(); dlg = "" },
-            { dlg = "" }
+            t("فك الربط؟", "Unpair?"),
+            t("فك", "Unpair"),
+            true,
+            {
+                SyncPrefs.unpair()
+                tick++
+                SyncManager.restart()
+                dlg = ""
+            },
+            {
+                dlg = ""
+            }
         ) {
-            Text(t("المزامنة هتقف على الجهاز ده. السجل ما بيتمسحش.", "Sync stops on this device. History is kept."), color = p.sub)
+            Text(
+                t(
+                    "المزامنة هتقف على الجهاز ده. السجل ما بيتمسحش.",
+                    "Sync stops on this device. History is kept."
+                ),
+                color = p.sub
+            )
         }
     }
 }
