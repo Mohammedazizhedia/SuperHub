@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SuperHub</string>
+    <string name="app_name">HubSync</string>
     <string name="nav_home">Home</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_about">About</string>
-    <string name="home_title">SuperHub</string>
+    <string name="home_title">HubSync</string>
     <string name="home_connected_devices">Connected devices</string>
     <string name="home_sync_history">Recent syncs</string>
     <string name="home_add_device">Add device</string>
@@ -15,7 +15,7 @@
     <string name="home_status_paused">Paused</string>
     <string name="home_status_error">Error</string>
     <string name="home_status_offline">Offline</string>
-    <string name="overlay_title">SuperHub</string>
+    <string name="overlay_title">HubSync</string>
     <string name="overlay_toggle_on">Pause sync</string>
     <string name="overlay_toggle_off">Resume sync</string>
     <string name="overlay_close">Close</string>
@@ -140,7 +140,7 @@
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_done">Get started</string>
-    <string name="onboarding_1_title">Welcome to SuperHub</string>
+    <string name="onboarding_1_title">Welcome to HubSync</string>
     <string name="onboarding_1_body">Instant clipboard sync between your devices. No server, no account.</string>
     <string name="onboarding_2_title">Accessibility permission</string>
     <string name="onboarding_2_body">Required to read clipboard in the background. We never log or transmit it.</string>
@@ -170,7 +170,7 @@
     <string name="common_search">Search</string>
     <string name="common_done">Done</string>
     <string name="notif_channel_sync">Sync status</string>
-    <string name="notif_sync_active">SuperHub is syncing</string>
+    <string name="notif_sync_active">HubSync is syncing</string>
     <string name="notif_sync_paused">Sync paused</string>
     <string name="notif_sync_scheduled">Sync resumes at %1$s</string>
 </resources>
